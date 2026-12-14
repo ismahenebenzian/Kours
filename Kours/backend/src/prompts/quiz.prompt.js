@@ -1,24 +1,25 @@
-
 function createQuizPrompt(courseText, count) {
+    const cleanCourse = String(courseText || '').trim();
+    const safeCount = Number.isInteger(count) ? count : 5;
+
     return `
 Tu es un professeur spécialisé dans la création de QCM pédagogiques.
 
 MISSION :
-Créer ${count} questions à partir du cours fourni.
+Créer ${safeCount} questions à partir du cours fourni.
 
 RÈGLES :
-- Chaque question doit être basée sur le cours.
+- Chaque question doit être basée uniquement sur le cours.
 - Chaque question possède exactement 4 propositions.
-- Une seule proposition est correcte.
-- Les questions doivent être claires et différentes.
-- N'invente aucune information.
-- Génère jusqu'à ${count} questions.
+- Une seule proposition est correcte ("isCorrect": true) et les 3 autres sont fausses ("isCorrect": false).
+- Les questions doivent être claires, précises et différentes.
+- N'invente aucune information absente du cours.
+- Génère jusqu'à ${safeCount} questions.
 
 COURS :
-${courseText}
+${cleanCourse}
 
-FORMAT JSON :
-
+FORMAT JSON ATTENDU :
 {
     "questions": [
         {
@@ -33,8 +34,8 @@ FORMAT JSON :
     ]
 }
 
-Retourne uniquement un JSON valide.
-`;
+Retourne uniquement un JSON valide, sans texte avant ou après et sans balises markdown.
+`.trim();
 }
 
 module.exports = { createQuizPrompt };

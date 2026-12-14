@@ -24,6 +24,7 @@ interface RawCourseRecord {
   status?: string;
   nom_domaine?: string;
   domain?: string;
+  niveau?: string;
   niveau_academique?: string;
   level?: string;
   nom_etablissement?: string;
@@ -78,7 +79,7 @@ function mapApiCourseToUi(item: RawCourseRecord): Course {
     type: courseType,
     status: courseStatus,
     domain: item.domain || item.nom_domaine || 'Non précisé',
-    level: item.level || item.niveau_academique || '—',
+    level: item.level || item.niveau || item.niveau_academique || '—',
     university: item.university || item.nom_etablissement || '—',
     author: authorLabel,
     year: item.year || item.annee_academique || '—',
@@ -107,7 +108,9 @@ export default function MesCours() {
     setError(null);
 
     try {
-      const response = await fetch(`${API_BASE_URL}/courses?userId=${CURRENT_USER_ID}`);
+      const response = await fetch(`${API_BASE_URL}/courses?userId=${CURRENT_USER_ID}`, {
+        cache: 'no-store',
+      });
       const text = await response.text();
 
       let json: {

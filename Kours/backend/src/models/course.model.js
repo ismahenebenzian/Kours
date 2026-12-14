@@ -36,7 +36,7 @@ async function createCourse(course) {
 }
 
 
-// Récupérer tous les cours publics
+// Récupérer tous les cours enregistrés dans Supabase (sans filtre bloquant)
 async function getAllCourses() {
 
     const { data, error } = await supabase
@@ -45,30 +45,41 @@ async function getAllCourses() {
             id_document,
             titre,
             description,
+            chemin_fichier_pdf,
             type_document,
+            statut_publication,
             auteur_enseignant,
             annee_academique,
             visibilite,
-            utilisateurs:id_utilisateur!inner ( nom, prenom ),
-            domaines!inner ( nom_domaine ),
-            etablissements ( nom_etablissement )
+            id_utilisateur,
+            id_domaine,
+            id_etablissement,
+            utilisateurs:id_utilisateur ( nom, prenom ),
+            domaines:id_domaine ( nom_domaine ),
+            etablissements:id_etablissement ( nom_etablissement )
         `)
-        .eq('statut_publication', 'publie')
-        .eq('visibilite', 'public');
+        .order('id_document', { ascending: false });
 
     if (error) {
+        console.error('Erreur Supabase getAllCourses:', error);
         throw new Error(error.message);
     }
 
-    // Aplatir les relations pour conserver exactement la même structure que le SELECT SQL d'origine
+    console.log('DEBUG getAllCourses raw count:', (data || []).length);
+
     return (data || []).map((row) => ({
         id_document: row.id_document,
         titre: row.titre,
         description: row.description,
+        chemin_fichier_pdf: row.chemin_fichier_pdf,
         type_document: row.type_document,
+        statut_publication: row.statut_publication,
         auteur_enseignant: row.auteur_enseignant,
         annee_academique: row.annee_academique,
         visibilite: row.visibilite,
+        id_utilisateur: row.id_utilisateur,
+        id_domaine: row.id_domaine,
+        id_etablissement: row.id_etablissement,
         nom: row.utilisateurs?.nom ?? null,
         prenom: row.utilisateurs?.prenom ?? null,
         nom_domaine: row.domaines?.nom_domaine ?? null,
@@ -77,7 +88,7 @@ async function getAllCourses() {
 }
 
 
-// Récupérer un cours public par son ID
+// Récupérer un cours par son ID
 async function getCourseById(id) {
 
     const { data, error } = await supabase
@@ -86,17 +97,17 @@ async function getCourseById(id) {
             id_document,
             titre,
             description,
+            chemin_fichier_pdf,
             auteur_enseignant,
             annee_academique,
             type_document,
+            statut_publication,
             visibilite,
             id_utilisateur,
             id_domaine,
             id_etablissement
         `)
         .eq('id_document', id)
-        .eq('statut_publication', 'publie')
-        .eq('visibilite', 'public')
         .maybeSingle();
 
     if (error) {
