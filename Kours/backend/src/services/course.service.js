@@ -34,6 +34,12 @@ async function depositCourse(data, file, userId) {
         id_etablissement: Number(data.etablissement_id)
     };
 
+    console.log('DEBUG course payload:', {
+        body: data,
+        userId,
+        course,
+    });
+
     const courseId = await courseModel.createCourse(course);
 
     return courseId;

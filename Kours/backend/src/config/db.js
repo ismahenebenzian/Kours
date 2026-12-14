@@ -1,24 +1,32 @@
-const express = require('express');
-const mysql = require('mysql2');
+require('dotenv').config();
+const { createClient } = require('@supabase/supabase-js');
 
-const app = express();
-const PORT = 3000;
-app.use(express.json());
+const supabaseUrl = process.env.SUPABASE_URL;
+const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-const connection = mysql.createConnection({
-  host: '127.0.0.1',
-  port: 3306,
-  user: 'user',
-  password: 'user', 
-  database: 'Kours'
-});
+if (!supabaseUrl || !supabaseServiceKey) {
+  console.error('Erreur : SUPABASE_URL ou SUPABASE_SERVICE_ROLE_KEY manquant dans le fichier .env');
+  process.exit(1);
+}
 
-connection.connect((err) => {
-  if (err) {
-    console.error('Erreur de connexion à MySQL :', err);
-    return;
+const supabase = createClient(supabaseUrl, supabaseServiceKey, {
+  auth: {
+    persistSession: false,
+    autoRefreshToken: false
   }
-  console.log('Connexion à MySQL réussie');
 });
 
-module.exports = connection; 
+// Test rapide de connexion au démarrage
+supabase
+  .from('domaines')
+  .select('id_domaine')
+  .limit(1)
+  .then(({ error }) => {
+    if (error) {
+      console.error('Erreur de connexion à Supabase :', error.message);
+    } else {
+      console.log('Connexion à Supabase réussie');
+    }
+  });
+
+module.exports = supabase;

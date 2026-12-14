@@ -1,88 +1,162 @@
-import { useState } from 'react';
-import {  Plus, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Plus, X } from 'lucide-react';
 import PopUp from '../PopUp';
-import type {Space,JoinRequest} from '../Types';
+import type { Space, JoinRequest } from '../Types';
 import EspacesCard from './EspacesCard';
 import Demande from './Demande';
 
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+const CURRENT_USER_ID = 1;
 
-
-
-
+async function parseJsonSafe(res: Response) {
+    const text = await res.text();
+    try {
+        return JSON.parse(text);
+    } catch {
+        throw new Error(`Réponse non-JSON du serveur (${res.status}) : ${text.slice(0, 100)}`);
+    }
+}
 
 export default function EspacesPrives() {
-    const [spaces, setSpaces] = useState<Space[]>([
-        {
-            id: '1',
-            title: "Groupe BUT2 Info",
-            membersCount: 8,
-            role: 'Admin',
-            newCoursesCount: 3,
-        },
-        {
-            id: '2',
-            title: "Révisions partiels",
-            membersCount: 5,
-            role: 'Membre',
-            newCoursesCount: 1,
-        },
-        
-    ]);
+    const [spaces, setSpaces] = useState<Space[]>([]);
+    const [requests, setRequests] = useState<JoinRequest[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
 
-    const [requests, setRequests] = useState<JoinRequest[]>([
-        {
-            id: 'req-1',
-            userName: "Ines",
-            spaceName: "Groupe BUT2 Info"
-        }
-    ]);
-
-    // États pour gérer l'affichage et les valeurs des popups
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [isJoinOpen, setIsJoinOpen] = useState(false);
-    const [newSpaceTitle, setNewSpaceTitle] = useState("");
-    const [joinSpaceTitle, setJoinSpaceTitle] = useState("");
+    const [newSpaceTitle, setNewSpaceTitle] = useState('');
+    const [joinSpaceTitle, setJoinSpaceTitle] = useState('');
 
-    const handleAcceptRequest = (id: string) => {
-        setRequests(requests.filter(req => req.id !== id));
+    const loadSpacesAndRequests = async () => {
+        setLoading(true);
+        setError(null);
+        try {
+            const [spacesRes, requestsRes] = await Promise.all([
+                fetch(`${API_BASE_URL}/spaces?userId=${CURRENT_USER_ID}`),
+                fetch(`${API_BASE_URL}/spaces/requests?userId=${CURRENT_USER_ID}`)
+            ]);
+
+            const spacesJson = await parseJsonSafe(spacesRes);
+            const requestsJson = await parseJsonSafe(requestsRes);
+
+            if (!spacesRes.ok || !spacesJson.success) {
+                throw new Error(spacesJson.message || 'Impossible de charger les espaces depuis la base de données.');
+            }
+
+            if (!requestsRes.ok || !requestsJson.success) {
+                throw new Error(requestsJson.message || 'Impossible de charger les demandes depuis la base de données.');
+            }
+
+            setSpaces(Array.isArray(spacesJson.data) ? spacesJson.data : []);
+            setRequests(Array.isArray(requestsJson.data) ? requestsJson.data : []);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Erreur de chargement');
+            setSpaces([]);
+            setRequests([]);
+        } finally {
+            setLoading(false);
+        }
     };
 
-    const handleRefuseRequest = (id: string) => {
-        setRequests(requests.filter(req => req.id !== id));
+    useEffect(() => {
+        loadSpacesAndRequests();
+    }, []);
+
+    const handleAcceptRequest = async (id: string) => {
+        setError(null);
+        try {
+            const res = await fetch(`${API_BASE_URL}/spaces/requests/${id}/accept`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ userId: CURRENT_USER_ID })
+            });
+            const json = await parseJsonSafe(res);
+            if (!res.ok || !json.success) {
+                throw new Error(json.message || "Erreur lors de l'acceptation de la demande.");
+            }
+            setRequests((prev) => prev.filter((req) => req.id !== id));
+            await loadSpacesAndRequests();
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Erreur action');
+        }
     };
 
-    // Soumission de la création d'un espace via la popup
-    const submitCreateSpace = (e: React.FormEvent) => {
+    const handleRefuseRequest = async (id: string) => {
+        setError(null);
+        try {
+            const res = await fetch(`${API_BASE_URL}/spaces/requests/${id}/refuse`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ userId: CURRENT_USER_ID })
+            });
+            const json = await parseJsonSafe(res);
+            if (!res.ok || !json.success) {
+                throw new Error(json.message || 'Erreur lors du refus de la demande.');
+            }
+            setRequests((prev) => prev.filter((req) => req.id !== id));
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Erreur action');
+        }
+    };
+
+    const submitCreateSpace = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!newSpaceTitle.trim()) return;
 
-        const newSpace: Space = {
-            id: String(Date.now()),
-            title: newSpaceTitle.trim(),
-            membersCount: 1,
-            role: 'Admin',
-            newCoursesCount: 0
-        };
-        setSpaces([...spaces, newSpace]);
-        setNewSpaceTitle("");
-        setIsCreateOpen(false);
+        setError(null);
+        try {
+            const res = await fetch(`${API_BASE_URL}/spaces`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    nom_groupe: newSpaceTitle.trim(),
+                    id_createur: CURRENT_USER_ID
+                })
+            });
+            const json = await parseJsonSafe(res);
+            if (!res.ok || !json.success) {
+                throw new Error(json.message || "Erreur lors de la création de l'espace.");
+            }
+
+            setNewSpaceTitle('');
+            setIsCreateOpen(false);
+            await loadSpacesAndRequests();
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Erreur création');
+        }
     };
 
-    // Soumission de la demande pour rejoindre un espace via la popup
-    const submitJoinSpace = (e: React.FormEvent) => {
+    const submitJoinSpace = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!joinSpaceTitle.trim()) return;
 
-        alert(`Demande d'adhésion envoyée pour l'espace : ${joinSpaceTitle.trim()}`);
-        setJoinSpaceTitle("");
-        setIsJoinOpen(false);
+        setError(null);
+        try {
+            const res = await fetch(`${API_BASE_URL}/spaces/join-request`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    nom_groupe: joinSpaceTitle.trim(),
+                    id_utilisateur: CURRENT_USER_ID
+                })
+            });
+            const json = await parseJsonSafe(res);
+            if (!res.ok || !json.success) {
+                throw new Error(json.message || "Erreur lors de l'envoi de la demande.");
+            }
+
+            setJoinSpaceTitle('');
+            setIsJoinOpen(false);
+            await loadSpacesAndRequests();
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Erreur demande');
+        }
     };
 
     return (
         <div className="min-h-screen bg-slate-50/60 p-6 sm:p-10 font-sans text-slate-900">
             <div className="max-w-6xl mx-auto space-y-8">
-                
-                {/* EN-TÊTE & BOUTONS D'ACTION */}
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                     <div>
                         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
@@ -112,14 +186,24 @@ export default function EspacesPrives() {
                     </div>
                 </div>
 
-                {/* LISTE DES ESPACES PRIVÉS */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {spaces.map((space) => (
-                        <EspacesCard Espace={space}></EspacesCard>
-                    ))}
-                </div>
+                {loading ? (
+                    <p className="text-sm text-slate-500">Chargement des espaces depuis la base de données...</p>
+                ) : error ? (
+                    <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                        {error}
+                    </div>
+                ) : spaces.length === 0 ? (
+                    <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+                        Aucun espace privé disponible en base pour le moment.
+                    </div>
+                ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {spaces.map((space) => (
+                            <EspacesCard key={space.id} Espace={space} />
+                        ))}
+                    </div>
+                )}
 
-                {/* SECTION DEMANDES D'ACCÈS (SI PRÉSENTES) */}
                 {requests.length > 0 && (
                     <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-xs space-y-6">
                         <h2 className="font-extrabold text-slate-900 text-base">
@@ -128,12 +212,16 @@ export default function EspacesPrives() {
 
                         <div className="space-y-4">
                             {requests.map((req) => (
-                               <Demande D={req} handlaAccepte={handleAcceptRequest} handleRefuse={handleRefuseRequest}/>
+                                <Demande
+                                    key={req.id}
+                                    D={req}
+                                    handlaAccepte={handleAcceptRequest}
+                                    handleRefuse={handleRefuseRequest}
+                                />
                             ))}
                         </div>
                     </div>
                 )}
-
             </div>
 
             {/* POPUP : CRÉER UN ESPACE */}
@@ -141,8 +229,8 @@ export default function EspacesPrives() {
                 <div className="space-y-6 text-left">
                     <div className="flex items-center justify-between">
                         <h3 className="text-lg font-extrabold text-slate-900">Créer un espace privé</h3>
-                        <button 
-                            type="button" 
+                        <button
+                            type="button"
                             onClick={() => setIsCreateOpen(false)}
                             className="text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
                         >
@@ -153,7 +241,7 @@ export default function EspacesPrives() {
                     <form onSubmit={submitCreateSpace} className="space-y-4">
                         <div className="space-y-1.5">
                             <label className="block text-xs font-bold text-slate-700">Nom de l'espace</label>
-                            <input 
+                            <input
                                 type="text"
                                 placeholder="Ex: Groupe TD Info"
                                 value={newSpaceTitle}
@@ -187,8 +275,8 @@ export default function EspacesPrives() {
                 <div className="space-y-6 text-left">
                     <div className="flex items-center justify-between">
                         <h3 className="text-lg font-extrabold text-slate-900">Rejoindre un espace</h3>
-                        <button 
-                            type="button" 
+                        <button
+                            type="button"
                             onClick={() => setIsJoinOpen(false)}
                             className="text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
                         >
@@ -199,7 +287,7 @@ export default function EspacesPrives() {
                     <form onSubmit={submitJoinSpace} className="space-y-4">
                         <div className="space-y-1.5">
                             <label className="block text-xs font-bold text-slate-700">Nom de l'espace à rejoindre</label>
-                            <input 
+                            <input
                                 type="text"
                                 placeholder="Ex: Révisions partiels"
                                 value={joinSpaceTitle}
@@ -227,7 +315,6 @@ export default function EspacesPrives() {
                     </form>
                 </div>
             </PopUp>
-
         </div>
     );
 }

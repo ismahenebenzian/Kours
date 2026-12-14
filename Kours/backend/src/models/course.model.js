@@ -1,91 +1,88 @@
-const db = require('../config/db');
+const supabase = require('../config/db');
 
 
 // Déposer un nouveau cours
 async function createCourse(course) {
 
-    const sql = `
-        INSERT INTO documents (
-            titre,
-            description,
-            chemin_fichier_pdf,
-            auteur_enseignant,
-            annee_academique,
-            engagement_honneur,
-            type_document,
-            statut_publication,
-            visibilite,
-            id_utilisateur,
-            id_domaine,
-            id_etablissement
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `;
+    const payload = {
+        titre: course.titre,
+        description: course.description,
+        chemin_fichier_pdf: course.chemin_fichier_pdf,
+        auteur_enseignant: course.auteur_enseignant,
+        annee_academique: course.annee_academique,
+        engagement_honneur: course.engagement_honneur,
+        type_document: course.type_document,
+        statut_publication: course.statut_publication,
+        visibilite: course.visibilite,
+        id_utilisateur: course.id_utilisateur,
+        id_domaine: course.id_domaine,
+        id_etablissement: course.id_etablissement || null
+    };
 
-    const values = [
-        course.titre,
-        course.description,
-        course.chemin_fichier_pdf,
-        course.auteur_enseignant,
-        course.annee_academique,
-        course.engagement_honneur,
-        course.type_document,
-        course.statut_publication,
-        course.visibilite,
-        course.id_utilisateur,
-        course.id_domaine,
-        course.id_etablissement
-    ];
+    const { data, error } = await supabase
+        .from('documents')
+        .insert([payload])
+        .select('id_document')
+        .single();
 
-    const [result] = await db.promise().execute(sql, values);
+    if (error) {
+        if (error.code === '23503') {
+            throw new Error(`Référence invalide en base (clé étrangère) : ${error.message}`);
+        }
+        throw new Error(error.message);
+    }
 
-    return result.insertId;
+    return data.id_document;
 }
 
 
 // Récupérer tous les cours publics
 async function getAllCourses() {
 
-    const sql = `
-        SELECT
-            d.id_document,
-            d.titre,
-            d.description,
-            d.type_document,
-            d.auteur_enseignant,
-            d.annee_academique,
-            d.visibilite,
-            u.nom,
-            u.prenom,
-            dom.nom_domaine,
-            e.nom_etablissement
+    const { data, error } = await supabase
+        .from('documents')
+        .select(`
+            id_document,
+            titre,
+            description,
+            type_document,
+            auteur_enseignant,
+            annee_academique,
+            visibilite,
+            utilisateurs:id_utilisateur!inner ( nom, prenom ),
+            domaines!inner ( nom_domaine ),
+            etablissements ( nom_etablissement )
+        `)
+        .eq('statut_publication', 'publie')
+        .eq('visibilite', 'public');
 
-        FROM documents d
+    if (error) {
+        throw new Error(error.message);
+    }
 
-        JOIN utilisateurs u
-            ON d.id_utilisateur = u.id_utilisateur
-
-        JOIN domaines dom
-            ON d.id_domaine = dom.id_domaine
-
-        LEFT JOIN etablissements e
-            ON d.id_etablissement = e.id_etablissement
-
-        WHERE d.statut_publication = 'publie'
-        AND d.visibilite = 'public'
-    `;
-
-    const [rows] = await db.promise().execute(sql);
-
-    return rows;
+    // Aplatir les relations pour conserver exactement la même structure que le SELECT SQL d'origine
+    return (data || []).map((row) => ({
+        id_document: row.id_document,
+        titre: row.titre,
+        description: row.description,
+        type_document: row.type_document,
+        auteur_enseignant: row.auteur_enseignant,
+        annee_academique: row.annee_academique,
+        visibilite: row.visibilite,
+        nom: row.utilisateurs?.nom ?? null,
+        prenom: row.utilisateurs?.prenom ?? null,
+        nom_domaine: row.domaines?.nom_domaine ?? null,
+        nom_etablissement: row.etablissements?.nom_etablissement ?? null
+    }));
 }
 
 
 // Récupérer un cours public par son ID
 async function getCourseById(id) {
 
-    const sql = `
-        SELECT
+    const { data, error } = await supabase
+        .from('documents')
+        .select(`
             id_document,
             titre,
             description,
@@ -96,17 +93,17 @@ async function getCourseById(id) {
             id_utilisateur,
             id_domaine,
             id_etablissement
+        `)
+        .eq('id_document', id)
+        .eq('statut_publication', 'publie')
+        .eq('visibilite', 'public')
+        .maybeSingle();
 
-        FROM documents
+    if (error) {
+        throw new Error(error.message);
+    }
 
-        WHERE id_document = ?
-        AND statut_publication = 'publie'
-        AND visibilite = 'public'
-    `;
-
-    const [rows] = await db.promise().execute(sql, [id]);
-
-    return rows[0];
+    return data;
 }
 
 

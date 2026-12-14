@@ -31,14 +31,12 @@ async function depositCourse(req, res) {
             });
         }
 
-        // Utilisateur authentifié
-        // ID 1 temporaire pour les tests locaux uniquement
-        const userId = req.user?.id_utilisateur
-            ?? (
-                process.env.NODE_ENV === 'development'
-                    ? 1
-                    : null
-            );
+        // Utilisateur authentifié (ou repli sur req.body.id_utilisateur / 1 en dev)
+        const bodyUserId = Number(req.body?.id_utilisateur);
+        const userId =
+            req.user?.id_utilisateur ??
+            (Number.isInteger(bodyUserId) && bodyUserId > 0 ? bodyUserId : null) ??
+            (process.env.NODE_ENV === 'development' ? 1 : null);
 
         if (!userId) {
 
